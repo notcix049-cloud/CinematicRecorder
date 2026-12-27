@@ -5,7 +5,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
@@ -55,9 +54,12 @@ public class CinematicRecorder implements ClientModInitializer {
                         )
                         .build();
 
-                    Screens.getButtons(screen).add(recordingsButton);
+                    screen.addDrawableChild(recordingsButton);
                 }
             }
         );
     }
 }
+
+
+                            
