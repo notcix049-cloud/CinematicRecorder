@@ -26,17 +26,24 @@ public class VideoRecorder {
 
     private static volatile boolean recording = false;
     private static long lastFrameTime = 0;
+    private static Thread encoderThread;
 
     public static boolean isRecording() {
         return recording;
     }
 
     public static synchronized void start() {
+
         if (recording) return;
+
+        if (encoderThread != null && encoderThread.isAlive()) {
+            return;
+        }
 
         try {
             Path folder = FabricLoader.getInstance()
-                .getGameDir().resolve("CinematicRecorder");
+                .getGameDir()
+                .resolve("CinematicRecorder");
 
             Files.createDirectories(folder);
 
@@ -48,13 +55,19 @@ public class VideoRecorder {
             lastFrameTime = 0;
             recording = true;
 
-            Thread encoderThread = new Thread(() -> {
+            encoderThread = new Thread(() -> {
+
                 try {
                     SequenceEncoder encoder =
-                        SequenceEncoder.createSequenceEncoder(output, FPS);
+                        SequenceEncoder.createSequenceEncoder(
+                            output, FPS
+                        );
 
                     while (recording || !FRAMES.isEmpty()) {
-                        Picture frame = FRAMES.poll(100, TimeUnit.MILLISECONDS);
+
+                        Picture frame = FRAMES.poll(
+                            100, TimeUnit.MILLISECONDS
+                        );
 
                         if (frame != null) {
                             encoder.encodeNativeFrame(frame);
@@ -65,9 +78,11 @@ public class VideoRecorder {
 
                 } catch (Exception e) {
                     e.printStackTrace();
+
                 } finally {
                     recording = false;
                 }
+
             }, "CinematicRecorder-Encoder");
 
             encoderThread.start();
@@ -83,6 +98,7 @@ public class VideoRecorder {
     }
 
     public static void captureFrame() {
+
         if (!recording) return;
 
         long now = System.nanoTime();
@@ -94,6 +110,7 @@ public class VideoRecorder {
         lastFrameTime = now;
 
         MinecraftClient client = MinecraftClient.getInstance();
+
         NativeImage image = ScreenshotRecorder.takeScreenshot(
             client.getFramebuffer()
         );
@@ -105,21 +122,31 @@ public class VideoRecorder {
             if (width < 2 || height < 2) return;
 
             Picture picture = Picture.create(
-                width, height, ColorSpace.RGB
+                width,
+                height,
+                ColorSpace.RGB
             );
 
-            byte[] red = picture.getPlaneData(0);
-            byte[] green = picture.getPlaneData(1);
-            byte[] blue = picture.getPlaneData(2);
+            // JCodec RGB uses ONE packed plane:
+            // R, G, B, R, G, B...
+
+            byte[] rgb = picture.getPlaneData(0);
+
+            int index = 0;
 
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
-                    int color = image.getColorArgb(x, y);
-                    int i = y * width + x;
 
-                    red[i] = (byte) ((color >> 16) & 255);
-                    green[i] = (byte) ((color >> 8) & 255);
-                    blue[i] = (byte) (color & 255);
+                    int color = image.getColorArgb(x, y);
+
+                    rgb[index++] =
+                        (byte) (((color >> 16) & 255) - 128);
+
+                    rgb[index++] =
+                        (byte) (((color >> 8) & 255) - 128);
+
+                    rgb[index++] =
+                        (byte) ((color & 255) - 128);
                 }
             }
 
@@ -127,6 +154,7 @@ public class VideoRecorder {
 
         } catch (Exception e) {
             e.printStackTrace();
+
         } finally {
             image.close();
         }
