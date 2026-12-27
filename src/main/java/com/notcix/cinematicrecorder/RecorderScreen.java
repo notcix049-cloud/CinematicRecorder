@@ -1,3 +1,4 @@
+
 package com.notcix.cinematicrecorder;
 
 import net.minecraft.client.gui.DrawContext;
@@ -11,6 +12,7 @@ public class RecorderScreen extends Screen {
     private int chunks = 12;
     private int fps = 60;
     private String cameraMode = "Free";
+    private String status = "Ready";
 
     public RecorderScreen() {
         super(Text.literal("Cinematic Recorder"));
@@ -25,12 +27,20 @@ public class RecorderScreen extends Screen {
 
         addDrawableChild(ButtonWidget.builder(
             Text.literal("▶ Start Recording"),
-            button -> {}
+            button -> {
+                VideoRecorder.start();
+                status = VideoRecorder.isRecording()
+                    ? "Recording..."
+                    : "Could not start!";
+            }
         ).dimensions(left, top, 180, 35).build());
 
         addDrawableChild(ButtonWidget.builder(
             Text.literal("■ Stop Recording"),
-            button -> {}
+            button -> {
+                VideoRecorder.stop();
+                status = "Saving recording...";
+            }
         ).dimensions(right, top, 180, 35).build());
 
         addDrawableChild(new ChunkSlider(
@@ -43,15 +53,20 @@ public class RecorderScreen extends Screen {
                 fps = fps == 30 ? 60 :
                       fps == 60 ? 120 :
                       fps == 120 ? 240 : 30;
-                button.setMessage(Text.literal("FPS: " + fps + " ▼"));
+                button.setMessage(
+                    Text.literal("FPS: " + fps + " ▼")
+                );
             }
         ).dimensions(left, top + 125, 180, 30).build());
 
         addDrawableChild(ButtonWidget.builder(
             Text.literal("Camera: " + cameraMode + " ▼"),
             button -> {
-                cameraMode = cameraMode.equals("Free") ? "Follow" : "Free";
-                button.setMessage(Text.literal("Camera: " + cameraMode + " ▼"));
+                cameraMode = cameraMode.equals("Free")
+                    ? "Follow" : "Free";
+                button.setMessage(
+                    Text.literal("Camera: " + cameraMode + " ▼")
+                );
             }
         ).dimensions(right, top + 125, 180, 30).build());
 
@@ -62,15 +77,25 @@ public class RecorderScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(
+        DrawContext context,
+        int mouseX,
+        int mouseY,
+        float delta
+    ) {
         renderBackground(context, mouseX, mouseY, delta);
 
         int center = width / 2;
         int left = center - 200;
         int top = height / 2 - 130;
 
-        context.fill(left, top, left + 400, top + 225, 0xEE171C29);
-        context.fill(left, top, left + 400, top + 3, 0xFFAAAAAA);
+        context.fill(
+            left, top, left + 400, top + 225, 0xEE171C29
+        );
+
+        context.fill(
+            left, top, left + 400, top + 3, 0xFFAAAAAA
+        );
 
         context.drawCenteredTextWithShadow(
             textRenderer,
@@ -98,6 +123,12 @@ public class RecorderScreen extends Screen {
 
         context.drawCenteredTextWithShadow(
             textRenderer,
+            Text.literal(status),
+            center, top + 185, 0xFF55FF55
+        );
+
+        context.drawCenteredTextWithShadow(
+            textRenderer,
             Text.literal("Save: .minecraft/CinematicRecorder"),
             center, top + 205, 0xFFBBBBBB
         );
@@ -108,7 +139,11 @@ public class RecorderScreen extends Screen {
     private class ChunkSlider extends SliderWidget {
 
         ChunkSlider(int x, int y, int width, int height) {
-            super(x, y, width, height, Text.literal(""), (chunks - 4) / 28.0);
+            super(
+                x, y, width, height,
+                Text.literal(""),
+                (chunks - 4) / 28.0
+            );
             updateMessage();
         }
 
