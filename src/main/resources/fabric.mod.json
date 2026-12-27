@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "cinematic_recorder",
+  "version": "${version}",
+  "name": "Cinematic Recorder",
+  "description": "A cinematic recording mod for Minecraft.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.notcix.cinematicrecorder.CinematicRecorder"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.4",
+    "java": ">=21"
+  }
+}
