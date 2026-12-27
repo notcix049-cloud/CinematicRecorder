@@ -1,4 +1,3 @@
-
 package com.notcix.cinematicrecorder;
 
 import net.minecraft.client.gui.DrawContext;
@@ -25,10 +24,14 @@ public class RecorderScreen extends Screen {
         int right = center + 10;
         int top = height / 2 - 105;
 
+        VideoRecorder.setFPS(fps);
+
         addDrawableChild(ButtonWidget.builder(
             Text.literal("▶ Start Recording"),
             button -> {
+                VideoRecorder.setFPS(fps);
                 VideoRecorder.start();
+
                 status = VideoRecorder.isRecording()
                     ? "Recording..."
                     : "Could not start!";
@@ -50,9 +53,11 @@ public class RecorderScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(
             Text.literal("FPS: " + fps + " ▼"),
             button -> {
-                fps = fps == 30 ? 60 :
-                      fps == 60 ? 120 :
-                      fps == 120 ? 240 : 30;
+                fps = fps == 60 ? 120 :
+                      fps == 120 ? 240 : 60;
+
+                VideoRecorder.setFPS(fps);
+
                 button.setMessage(
                     Text.literal("FPS: " + fps + " ▼")
                 );
@@ -64,6 +69,7 @@ public class RecorderScreen extends Screen {
             button -> {
                 cameraMode = cameraMode.equals("Free")
                     ? "Follow" : "Free";
+
                 button.setMessage(
                     Text.literal("Camera: " + cameraMode + " ▼")
                 );
