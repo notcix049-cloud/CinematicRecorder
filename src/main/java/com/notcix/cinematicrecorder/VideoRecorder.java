@@ -12,22 +12,23 @@ import org.jcodec.common.model.Picture;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class VideoRecorder {
 
     private static volatile int targetFPS = 60;
-
-    private static final BlockingQueue<Picture> FRAMES =
-        new ArrayBlockingQueue<>(8);
+    private static volatile int sessionFPS = 60;
 
     private static volatile boolean recording = false;
+
     private static volatile Thread encoderThread;
 
-    private static long recordingStartNanos;
-    private static long framesSubmitted;
+    private static final AtomicReference<Picture> latestFrame =
+        new AtomicReference<>();
+
+    private static volatile long recordingStartNanos;
+    private static volatile long finalFrameCount;
+    private static volatile long lastCaptureNanos;
 
     public static boolean isRecording() {
         return recording;
@@ -62,30 +63,56 @@ public class VideoRecorder {
                 "Recording_" + System.currentTimeMillis() + ".mp4"
             ).toFile();
 
-            FRAMES.clear();
+            latestFrame.set(null);
 
-            final int sessionFPS = targetFPS;
-
+            sessionFPS = targetFPS;
             recordingStartNanos = System.nanoTime();
-            framesSubmitted = 0;
+            lastCaptureNanos = 0;
+            finalFrameCount = 0;
+
             recording = true;
 
             encoderThread = new Thread(() -> {
+
                 try {
                     SequenceEncoder encoder =
                         SequenceEncoder.createSequenceEncoder(
                             output, sessionFPS
                         );
 
-                    while (recording || !FRAMES.isEmpty()) {
+                    long encodedFrames = 0;
 
-                        Picture frame = FRAMES.poll(
-                            100, TimeUnit.MILLISECONDS
-                        );
+                    while (true) {
 
-                        if (frame != null) {
-                            encoder.encodeNativeFrame(frame);
+                        long dueFrames;
+
+                        if (recording) {
+                            long elapsed =
+                                System.nanoTime() - recordingStartNanos;
+
+                            dueFrames =
+                                (elapsed * sessionFPS
+                                    / 1_000_000_000L) + 1;
+                        } else {
+                            dueFrames = finalFrameCount;
                         }
+
+                        if (encodedFrames >= dueFrames) {
+                            if (!recording) break;
+
+                            Thread.sleep(1);
+                            continue;
+                        }
+
+                        Picture frame = latestFrame.get();
+
+                        if (frame == null) {
+                            Thread.sleep(1);
+                            continue;
+                        }
+
+                        encoder.encodeNativeFrame(frame);
+                        encodedFrames++;
                     }
 
                     encoder.finish();
@@ -95,6 +122,7 @@ public class VideoRecorder {
 
                 } finally {
                     recording = false;
+                    latestFrame.set(null);
                     encoderThread = null;
                 }
 
@@ -109,6 +137,16 @@ public class VideoRecorder {
     }
 
     public static void stop() {
+
+        if (!recording) return;
+
+        long elapsed = System.nanoTime() - recordingStartNanos;
+
+        finalFrameCount = Math.max(
+            1,
+            (elapsed * sessionFPS / 1_000_000_000L) + 1
+        );
+
         recording = false;
     }
 
@@ -119,11 +157,14 @@ public class VideoRecorder {
         try {
             long now = System.nanoTime();
 
-            long framesDue =
-                ((now - recordingStartNanos) * targetFPS
-                    / 1_000_000_000L) + 1;
+            long interval = 1_000_000_000L / sessionFPS;
 
-            if (framesDue <= framesSubmitted) return;
+            if (lastCaptureNanos != 0 &&
+                now - lastCaptureNanos < interval) {
+                return;
+            }
+
+            lastCaptureNanos = now;
 
             MinecraftClient client = MinecraftClient.getInstance();
 
@@ -132,6 +173,8 @@ public class VideoRecorder {
             );
 
             try {
+                if (!recording) return;
+
                 int width = image.getWidth() & ~1;
                 int height = image.getHeight() & ~1;
 
@@ -162,18 +205,7 @@ public class VideoRecorder {
                     }
                 }
 
-                long framesToAdd = framesDue - framesSubmitted;
-
-                for (long i = 0; i < framesToAdd; i++) {
-
-                    Picture frame = i == 0
-                        ? picture
-                        : copyPicture(picture);
-
-                    // Wait instead of silently dropping frames.
-                    FRAMES.put(frame);
-                    framesSubmitted++;
-                }
+                latestFrame.set(picture);
 
             } finally {
                 image.close();
@@ -182,25 +214,5 @@ public class VideoRecorder {
         } catch (Exception e) {
             e.printStackTrace();
         }
-    }
-
-    private static Picture copyPicture(Picture original) {
-
-        Picture copy = Picture.create(
-            original.getWidth(),
-            original.getHeight(),
-            ColorSpace.RGB
-        );
-
-        byte[] source = original.getPlaneData(0);
-        byte[] destination = copy.getPlaneData(0);
-
-        System.arraycopy(
-            source, 0,
-            destination, 0,
-            source.length
-        );
-
-        return copy;
     }
 }
