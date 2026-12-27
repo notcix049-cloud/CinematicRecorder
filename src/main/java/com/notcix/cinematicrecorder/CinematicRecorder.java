@@ -1,10 +1,16 @@
+
 package com.notcix.cinematicrecorder;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 public class CinematicRecorder implements ClientModInitializer {
@@ -28,5 +34,30 @@ public class CinematicRecorder implements ClientModInitializer {
                 client.setScreen(new RecorderScreen());
             }
         });
+
+        ScreenEvents.AFTER_INIT.register(
+            (client, screen, scaledWidth, scaledHeight) -> {
+
+                if (screen instanceof TitleScreen) {
+
+                    ButtonWidget recordingsButton =
+                        ButtonWidget.builder(
+                            Text.literal("Recordings"),
+                            button -> client.setScreen(
+                                new RecordingsScreen(screen)
+                            )
+                        )
+                        .dimensions(
+                            scaledWidth / 2 - 100,
+                            scaledHeight / 2 + 75,
+                            200,
+                            20
+                        )
+                        .build();
+
+                    Screens.getButtons(screen).add(recordingsButton);
+                }
+            }
+        );
     }
 }
