@@ -11,6 +11,7 @@ import org.jcodec.common.model.ColorSpace;
 import org.jcodec.common.model.Picture;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -26,46 +27,34 @@ public class VideoRecorder {
     private static volatile boolean recording = false;
     private static long lastFrameTime = 0;
 
-    private static Thread encoderThread;
-
     public static boolean isRecording() {
         return recording;
     }
 
     public static synchronized void start() {
-
         if (recording) return;
 
         try {
             Path folder = FabricLoader.getInstance()
-                .getGameDir()
-                .resolve("CinematicRecorder");
+                .getGameDir().resolve("CinematicRecorder");
 
-            java.nio.file.Files.createDirectories(folder);
+            Files.createDirectories(folder);
 
-            String filename = "Recording_" +
-                System.currentTimeMillis() + ".mp4";
-
-            File output = folder.resolve(filename).toFile();
+            File output = folder.resolve(
+                "Recording_" + System.currentTimeMillis() + ".mp4"
+            ).toFile();
 
             FRAMES.clear();
             lastFrameTime = 0;
             recording = true;
 
-            encoderThread = new Thread(() -> {
-
-                SequenceEncoder encoder = null;
-
+            Thread encoderThread = new Thread(() -> {
                 try {
-                    encoder = SequenceEncoder.createSequenceEncoder(
-                        output, FPS
-                    );
+                    SequenceEncoder encoder =
+                        SequenceEncoder.createSequenceEncoder(output, FPS);
 
                     while (recording || !FRAMES.isEmpty()) {
-
-                        Picture frame = FRAMES.poll(
-                            100, TimeUnit.MILLISECONDS
-                        );
+                        Picture frame = FRAMES.poll(100, TimeUnit.MILLISECONDS);
 
                         if (frame != null) {
                             encoder.encodeNativeFrame(frame);
@@ -76,8 +65,9 @@ public class VideoRecorder {
 
                 } catch (Exception e) {
                     e.printStackTrace();
+                } finally {
+                    recording = false;
                 }
-
             }, "CinematicRecorder-Encoder");
 
             encoderThread.start();
@@ -93,7 +83,6 @@ public class VideoRecorder {
     }
 
     public static void captureFrame() {
-
         if (!recording) return;
 
         long now = System.nanoTime();
@@ -105,7 +94,6 @@ public class VideoRecorder {
         lastFrameTime = now;
 
         MinecraftClient client = MinecraftClient.getInstance();
-
         NativeImage image = ScreenshotRecorder.takeScreenshot(
             client.getFramebuffer()
         );
@@ -114,22 +102,24 @@ public class VideoRecorder {
             int width = image.getWidth() & ~1;
             int height = image.getHeight() & ~1;
 
+            if (width < 2 || height < 2) return;
+
             Picture picture = Picture.create(
                 width, height, ColorSpace.RGB
             );
 
-            byte[] rgb = picture.getPlaneData(0);
-
-            int index = 0;
+            byte[] red = picture.getPlaneData(0);
+            byte[] green = picture.getPlaneData(1);
+            byte[] blue = picture.getPlaneData(2);
 
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
-
                     int color = image.getColorArgb(x, y);
+                    int i = y * width + x;
 
-                    rgb[index++] = (byte) (((color >> 16) & 255) - 128);
-                    rgb[index++] = (byte) (((color >> 8) & 255) - 128);
-                    rgb[index++] = (byte) ((color & 255) - 128);
+                    red[i] = (byte) ((color >> 16) & 255);
+                    green[i] = (byte) ((color >> 8) & 255);
+                    blue[i] = (byte) (color & 255);
                 }
             }
 
